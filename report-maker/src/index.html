@@ -28,11 +28,12 @@
       <div class="hero-copy">
         <div class="eyebrow"><span>ANNUAL REPORT MAKER</span><i></i><span>LOCAL ONLY</span></div>
         <h1>把这一年的提问，<br><em>做成一份报告。</em></h1>
-        <p class="hero-lead">不需要写代码，也不需要调用任何 AI。解压你导出的 AI 使用记录，选中年份，点一下生成，就能得到一份可直接在浏览器打开的年度报告。</p>
+        <p class="hero-lead">不需要写代码，也不需要调用任何 AI。选中你导出的 AI 使用记录 ZIP，选好年份，点一下生成，就能得到一份可直接在浏览器打开的年度报告。</p>
         <div class="hero-tags" aria-label="工具特点">
           <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v6c0 4.2-2.8 7.4-7 9-4.2-1.6-7-4.8-7-9V6l7-3Z"/><path d="m9 12 2 2 4-4"/></svg>记录只在本机读取</span>
           <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 1 2.3 5.7M4 19v-5h5"/></svg>同样的记录得到同样的数字</span>
           <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>同时导出个人版与分享版</span>
+          <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7.5 12 3l7 4.5v9L12 21l-7-4.5v-9Z"/><path d="m5 7.5 7 4.5 7-4.5M12 12v9"/></svg>ZIP 直接读取，无需解压</span>
         </div>
       </div>
 
@@ -57,23 +58,27 @@
     <section class="maker" aria-labelledby="maker-title">
       <div class="section-heading">
         <div><span class="micro-label">MAKE IT YOURS</span><h2 id="maker-title">三步做出年度报告</h2></div>
-        <p>电脑端 Chrome / Edge 均可使用。整个过程在本机完成，不登录、不上传，断网也能生成。</p>
+        <p>电脑端 Chrome / Edge 均可使用。直接选导出的 ZIP 或已解压文件夹，整个过程在本机完成，不登录、不上传，断网也能生成。</p>
       </div>
 
       <div class="maker-grid">
         <article class="panel panel-input">
-          <header class="panel-head"><span class="step-no">01</span><div><span class="step-kicker">选择记录</span><h3>你导出的 AI 使用记录</h3></div></header>
+          <header class="panel-head"><span class="step-no">01</span><div><span class="step-kicker">选择记录</span><h3>你导出的 AI 使用记录 ZIP</h3></div></header>
 
-          <label class="dropzone" id="pickZone" for="folderInput" tabindex="0" role="button" aria-describedby="pickHint">
+          <div class="dropzone" id="pickZone" aria-describedby="pickHint">
             <span class="folder-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h4l2 2.2h6A2.5 2.5 0 0 1 20.5 9.7v6.8A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5v-9Z"/><path d="M12 16v-5m0 0-2 2m2-2 2 2"/></svg>
+              <svg viewBox="0 0 24 24"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h4l2 2.2h6A2.5 2.5 0 0 1 20.5 9.7v6.8A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5v-9Z"/><path d="M12 10v7m0 0-2.5-2.5M12 17l2.5-2.5"/></svg>
             </span>
-            <strong id="pickTitle">点击选择解压后的文件夹</strong>
-            <span class="drop-sub" id="pickSub">可选择 deepseek_data-… 文件夹，或它的上一级目录</span>
-            <span class="choose-btn" id="pickBtnText">选择文件夹</span>
+            <strong id="pickTitle">点击选择导出的 ZIP，不用解压</strong>
+            <span class="drop-sub" id="pickSub">也可以直接选择已解压的 deepseek_data-… 文件夹</span>
+            <div class="pick-actions">
+              <button type="button" class="choose-btn choose-primary" id="zipBtn">选择 ZIP 文件</button>
+              <button type="button" class="choose-btn choose-ghost" id="folderBtn">选择文件夹</button>
+            </div>
+            <input id="zipInput" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden>
             <input id="folderInput" type="file" webkitdirectory directory multiple aria-hidden="true" tabindex="-1">
-          </label>
-          <p class="hint" id="pickHint"><b>先解压 ZIP。</b> 工具只读取其中的 <code>chat_sessions/*.json</code>，不读取图片附件，也不会修改原文件。</p>
+          </div>
+          <p class="hint" id="pickHint"><b>无需解压。</b> 工具只在本地读取 ZIP 里的 <code>chat_sessions/*.json</code> 和根目录 <code>manifest.json</code>，不读取图片附件，也不会修改原 ZIP。选择文件夹也同样只读。</p>
           <div class="folder-error" id="folderError" role="alert" hidden></div>
 
           <div class="selection-card" id="selectionCard" hidden>

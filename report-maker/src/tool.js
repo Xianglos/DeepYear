@@ -5,9 +5,11 @@
   const els = {
     pickZone: $('#pickZone'),
     folderInput: $('#folderInput'),
+    zipInput: $('#zipInput'),
+    zipBtn: $('#zipBtn'),
+    folderBtn: $('#folderBtn'),
     pickTitle: $('#pickTitle'),
     pickSub: $('#pickSub'),
-    pickBtnText: $('#pickBtnText'),
     folderError: $('#folderError'),
     selectionCard: $('#selectionCard'),
     selectionName: $('#selectionName'),
@@ -106,16 +108,24 @@
     const message = event.data;
     if (!message || message.jobId !== state.jobId) return;
     if (message.type === 'scanProgress') {
+      const fromZip = message.source === 'zip';
       setProgress({
-        label: `正在识别年份 · ${formatNumber(message.done)} / ${formatNumber(message.total)}`,
-        detail: '只读取消息时间戳，不读取图片附件。',
+        label: `${fromZip ? '正在解压并识别年份' : '正在识别年份'} · ${formatNumber(message.done)} / ${formatNumber(message.total)}`,
+        detail: fromZip ? '只解压会话 JSON 与清单，不读取图片附件。' : '只读取消息时间戳，不读取图片附件。',
         percent: message.total ? (message.done / message.total) * 100 : 0,
         indeterminate: false,
       });
     } else if (message.type === 'scanDone') {
       finishScan(message);
     } else if (message.type === 'progress') {
-      if (message.phase === 'sessions') {
+      if (message.phase === 'zip') {
+        setProgress({
+          label: `正在解压会话 · ${formatNumber(message.done)} / ${formatNumber(message.total)}`,
+          detail: '从 ZIP 中按需解压会话 JSON，不写入磁盘，也不读取图片附件。',
+          percent: message.total ? (message.done / message.total) * 100 : 0,
+          indeterminate: false,
+        });
+      } else if (message.phase === 'sessions') {
         setProgress({
           label: `正在分析会话 · ${formatNumber(message.done)} / ${formatNumber(message.total)}`,
           detail: '正在识别话题、提问方式和表达信号。请不要关闭页面。',
@@ -161,6 +171,9 @@
     state.busyKind = kind;
     const busy = !!kind;
     els.folderInput.disabled = busy;
+    els.zipInput.disabled = busy;
+    els.zipBtn.disabled = busy;
+    els.folderBtn.disabled = busy;
     els.pickZone.classList.toggle('is-busy', busy);
     els.yearSelect.disabled = busy || !state.selection || !state.years.length;
     els.optFull.disabled = busy;
@@ -185,8 +198,13 @@
     els.folderError.textContent = message;
     els.folderError.hidden = false;
     els.pickZone.classList.remove('is-selected', 'is-busy');
-    els.pickTitle.textContent = '点击选择解压后的文件夹';
+    els.pickTitle.textContent = '点击选择导出的 ZIP，不用解压';
     els.folderInput.disabled = false;
+    els.folderInput.value = '';
+    els.zipInput.disabled = false;
+    els.zipInput.value = '';
+    els.zipBtn.disabled = false;
+    els.folderBtn.disabled = false;
     state.selection = null;
     state.years = [];
     els.yearSelect.innerHTML = '<option>请先选择记录文件夹</option>';
@@ -239,6 +257,7 @@
     els.folderError.hidden = true;
     els.generateError.hidden = true;
     els.folderInput.value = '';
+    els.zipInput.value = '';
     state.years = [];
     state.selection = null;
     els.yearSelect.innerHTML = '<option>正在扫描…</option>';
@@ -256,7 +275,7 @@
     }));
     const roots = locateExportRoots(allFiles);
     if (!roots.length) {
-      failFolder('没有找到 chat_sessions/*.json。请先解压导出包，再选择 deepseek_data-… 文件夹（或它的上一级）；这个工具不能直接读取 ZIP。');
+      failFolder('没有找到 chat_sessions/*.json。请选择解压后的 deepseek_data-… 文件夹（或它的上一级），或者回到上方直接选择原始 ZIP 文件。');
       return;
     }
     if (roots.length > 1) {
@@ -272,6 +291,7 @@
 
     const exportFormat = await readManifest(allFiles, root.rootKey);
     const selection = {
+      sourceType: 'folder',
       rootKey: root.rootKey,
       label: root.label,
       files: root.files,
@@ -290,9 +310,60 @@
     }
   }
 
+  async function handleZip(file) {
+    if (!file) return;
+    if (!/\.zip$/i.test(file.name || '')) {
+      failFolder('请选择从 DeepSeek 导出的 .zip 文件。如果记录已经解压，也可以选择文件夹。');
+      return;
+    }
+    clearReports();
+    els.folderError.hidden = true;
+    els.generateError.hidden = true;
+    els.folderInput.value = '';
+    els.zipInput.value = '';
+    state.years = [];
+    state.selection = {
+      sourceType: 'zip',
+      zipFile: file,
+      archiveName: file.name || '导出的 ZIP',
+      rootKey: '',
+      label: file.name || '导出的 ZIP',
+      exportFormat: null,
+      files: [],
+      fileCount: 0,
+      totalBytes: 0,
+    };
+    els.yearSelect.innerHTML = '<option>正在扫描 ZIP…</option>';
+    els.yearSelect.disabled = true;
+    els.yearHint.textContent = '正在读取 ZIP 目录…';
+    els.selectionCard.hidden = true;
+    updateYearNote();
+    updateGenerateButton();
+    setBusy('scan');
+    try {
+      const worker = ensureWorker();
+      state.jobId += 1;
+      worker.postMessage({ type: 'scanZip', jobId: state.jobId, zipFile: file, archiveName: file.name || '导出的 ZIP', tzOffsetHours: 8 });
+    } catch (err) {
+      setBusy(null);
+      failFolder(err && err.message ? err.message : '无法启动本地分析内核。');
+    }
+  }
+
   function finishScan(message) {
     setBusy(null);
     if (!state.selection) return;
+    if (message.sourceType === 'zip') {
+      state.selection = {
+        ...state.selection,
+        rootKey: message.rootKey || '',
+        label: message.rootLabel || state.selection.archiveName,
+        archiveName: message.archiveName || state.selection.archiveName,
+        exportFormat: message.exportFormat ?? state.selection.exportFormat ?? null,
+        fileCount: Number(message.files) || 0,
+        totalBytes: Number(message.totalBytes) || 0,
+      };
+    }
     const years = Array.isArray(message.years) ? message.years.filter((item) => item && Number.isFinite(Number(item.year)) && Number(item.messages) > 0) : [];
     if (!years.length) {
       failFolder('这些会话文件里没有可读取的消息时间。请确认选择的是未修改的 DeepSeek 导出目录。');
@@ -323,20 +394,26 @@
     const s = state.selection;
     const formatText = s.exportFormat ? ` · 导出格式 v${s.exportFormat}` : '';
     const invalidText = message.errors ? ` · ${formatNumber(message.errors)} 个文件无法解析` : '';
-    els.selectionName.textContent = s.label;
-    els.selectionMeta.textContent = `${formatNumber(s.files.length)} 个会话文件 · ${formatBytes(s.totalBytes)}${formatText}${invalidText}`;
-    els.selectionTag.textContent = '已读取';
+    const fromZip = s.sourceType === 'zip';
+    const fileCount = fromZip ? s.fileCount : s.files.length;
+    const prefix = fromZip ? `${s.label} · ` : '';
+    const sizeNote = fromZip ? '（解压后）' : '';
+    els.selectionName.textContent = fromZip ? s.archiveName : s.label;
+    els.selectionMeta.textContent = `${prefix}${formatNumber(fileCount)} 个会话文件 · ${formatBytes(s.totalBytes)}${sizeNote}${formatText}${invalidText}`;
+    els.selectionTag.textContent = fromZip ? '已读取 ZIP' : '已读取';
     els.selectionCard.hidden = false;
     els.pickZone.classList.add('is-selected');
     els.pickZone.classList.remove('is-busy');
-    els.pickTitle.textContent = '点击重新选择文件夹';
-    els.pickBtnText.textContent = '重新选择';
+    els.pickTitle.textContent = '点击重新选择 ZIP 或文件夹';
     els.folderInput.disabled = false;
+    els.zipInput.disabled = false;
+    els.zipBtn.disabled = false;
+    els.folderBtn.disabled = false;
     els.yearHint.textContent = `找到 ${years.length} 个有记录的年份`;
     updateYearNote();
     updateGenerateButton();
     showGenerateError(null);
-    toast(`已识别 ${formatNumber(s.files.length)} 个会话文件，可以选择年份了`);
+    toast(`已识别 ${formatNumber(fileCount)} 个会话文件，可以选择年份了`);
   }
 
   function updateYearNote() {
@@ -419,11 +496,8 @@
     try {
       const worker = ensureWorker();
       state.jobId += 1;
-      worker.postMessage({
-        type: 'generate',
+      const common = {
         jobId: state.jobId,
-        files: state.selection.files.map((entry) => entry.file),
-        names: state.selection.files.map((entry) => entry.name),
         rootLabel: state.selection.label,
         exportFormat: state.selection.exportFormat,
         year,
@@ -432,7 +506,23 @@
         includeFull,
         includeSafe,
         signature,
-      });
+      };
+      if (state.selection.sourceType === 'zip') {
+        worker.postMessage({
+          ...common,
+          type: 'generateZip',
+          zipFile: state.selection.zipFile,
+          archiveName: state.selection.archiveName,
+          rootKey: state.selection.rootKey,
+        });
+      } else {
+        worker.postMessage({
+          ...common,
+          type: 'generate',
+          files: state.selection.files.map((entry) => entry.file),
+          names: state.selection.files.map((entry) => entry.name),
+        });
+      }
     } catch (err) {
       setBusy(null);
       showGenerateError(err && err.message ? err.message : '无法启动本地分析内核。');
@@ -521,10 +611,19 @@
   }
 
   // ---------- Events ----------
-  els.pickZone.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter' && event.key !== ' ') return;
-    event.preventDefault();
+  els.zipBtn.addEventListener('click', () => {
+    if (!els.zipInput.disabled) els.zipInput.click();
+  });
+  els.folderBtn.addEventListener('click', () => {
     if (!els.folderInput.disabled) els.folderInput.click();
+  });
+  els.pickZone.addEventListener('click', (event) => {
+    if (event.target.closest('button')) return;
+    if (!els.zipInput.disabled) els.zipInput.click();
+  });
+  els.zipInput.addEventListener('change', () => {
+    const file = els.zipInput.files && els.zipInput.files[0];
+    if (file) handleZip(file);
   });
   els.folderInput.addEventListener('change', () => {
     if (els.folderInput.files && els.folderInput.files.length) handleFolder(els.folderInput.files);

@@ -73,11 +73,13 @@ function buildWorker() {
   ].join('\n');
 
   const workerTail = read(path.join(UI, 'worker-tail.js'));
+  const zipReader = read(path.join(UI, 'zip-reader.js'));
   const workerSource = [
     `const REPORT_ASSETS = ${JSON.stringify(reportAssets)};`,
     lexiconBundle,
     analyzeBundle,
     renderBundle,
+    zipReader,
     workerTail,
   ].join('\n\n');
   // Fail at build time instead of in the browser if a transformation left a

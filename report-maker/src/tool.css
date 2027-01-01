@@ -256,11 +256,19 @@ main { width: min(var(--container), calc(100% - 40px)); margin: 0 auto; }
 .folder-icon svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .dropzone strong { color: #f0f2fa; font-size: 16px; font-weight: 650; }
 .drop-sub { margin-top: 3px; color: var(--faint); font-size: 12px; }
-.choose-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 118px; height: 36px; margin-top: 14px; padding: 0 17px; border: 1px solid rgba(103,226,208,.35); border-radius: 10px; background: rgba(103,226,208,.08); color: #bdf4e9; font-size: 12px; font-weight: 600; }
+.pick-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 14px; }
+.choose-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 118px; height: 36px; padding: 0 17px; border: 1px solid rgba(103,226,208,.35); border-radius: 10px; background: rgba(103,226,208,.08); color: #bdf4e9; font-size: 12px; font-weight: 600; cursor: pointer; transition: border-color .2s, background .2s, transform .2s; }
+.choose-btn:hover { border-color: rgba(103,226,208,.62); background: rgba(103,226,208,.14); transform: translateY(-1px); }
+.choose-btn:focus-visible { outline: 3px solid rgba(103,226,208,.18); outline-offset: 2px; }
+.choose-btn:disabled { cursor: wait; opacity: .5; transform: none; }
+.choose-btn.choose-primary { border-color: rgba(245,199,106,.46); background: rgba(245,199,106,.13); color: #f4dca3; }
+.choose-btn.choose-primary:hover { border-color: rgba(245,199,106,.72); background: rgba(245,199,106,.20); }
+.choose-btn.choose-ghost { border-color: rgba(255,255,255,.14); background: rgba(255,255,255,.035); color: var(--muted); }
+.choose-btn.choose-ghost:hover { border-color: rgba(255,255,255,.26); background: rgba(255,255,255,.065); color: #dce2f2; }
 .dropzone.is-selected { min-height: 120px; border-style: solid; border-color: rgba(126,226,184,.32); background: radial-gradient(circle at 50% 35%, rgba(126,226,184,.08), transparent 65%), rgba(4, 8, 20, .25); }
 .dropzone.is-selected .folder-icon { display: none; }
 .dropzone.is-selected .drop-sub { display: none; }
-.dropzone.is-selected .choose-btn { margin-top: 11px; border-color: rgba(255,255,255,.13); background: rgba(255,255,255,.04); color: var(--muted); }
+.dropzone.is-selected .pick-actions { margin-top: 12px; }
 .hint { margin: 12px 2px 0; color: var(--faint); font-size: 11px; line-height: 1.7; }
 .hint b { color: #b9c3dd; font-weight: 600; }
 .folder-error, .generate-error, .option-error {

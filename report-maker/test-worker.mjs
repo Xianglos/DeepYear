@@ -47,8 +47,10 @@ const result = await new Promise((resolve) => { resolveDone = resolve; });
 if (process.env.REPORT_TEST_SCAN_ONLY === '1') process.exit(0);
 if (result.type !== 'done') throw new Error('worker did not produce a report');
 console.log('DONE', { ms: Date.now() - started, summary: result.summary, events: events.length });
-fs.writeFileSync(path.join(ROOT, 'tools', 'worker-sim-full.html'), result.fullHtml, 'utf8');
-fs.writeFileSync(path.join(ROOT, 'tools', 'worker-sim-safe.html'), result.safeHtml, 'utf8');
+const artifacts = path.join(HERE, 'test-artifacts');
+fs.mkdirSync(artifacts, { recursive: true });
+fs.writeFileSync(path.join(artifacts, 'worker-sim-full.html'), result.fullHtml, 'utf8');
+fs.writeFileSync(path.join(artifacts, 'worker-sim-safe.html'), result.safeHtml, 'utf8');
 const safeText = result.safeHtml;
 console.log('files', {
   fullHasExcerptAttr: result.fullHtml.includes('data-excerpts="on"'),

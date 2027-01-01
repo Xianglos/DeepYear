@@ -1,14 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { launchBrowser, fileUrl, sleep } from '../tools/cdp.mjs';
+import { launchBrowser, fileUrl, sleep } from './cdp.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
+const SOURCE = process.env.REPORT_TEST_SOURCE === 'folder' ? 'folder' : 'zip';
 const TOOL = path.join(ROOT, 'release', 'DeepSeek年度报告制作工具.html');
 const EXPORT_ROOT = path.join(ROOT, '2027', 'deepseek_data-2027-01-01');
-const DOWNLOADS = path.join(ROOT, 'tools', 'browser-downloads');
-const SHOTS = path.join(ROOT, 'tools', 'shots');
+const ARTIFACTS = path.join(HERE, 'test-artifacts');
+const ZIP_PATH = path.join(ARTIFACTS, 'deepseek_data-2027-01-01.zip');
+const DOWNLOADS = path.join(ARTIFACTS, `browser-downloads-${SOURCE}`);
+const SHOTS = path.join(ARTIFACTS, 'shots');
 fs.rmSync(DOWNLOADS, { recursive: true, force: true });
 fs.mkdirSync(DOWNLOADS, { recursive: true });
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -39,6 +42,9 @@ try {
     generateDisabled: document.querySelector('#generateBtn')?.disabled,
     selectionHidden: document.querySelector('#selectionCard')?.hidden && getComputedStyle(document.querySelector('#selectionCard')).display === 'none',
     resultsHidden: document.querySelector('#results')?.hidden && getComputedStyle(document.querySelector('#results')).display === 'none',
+    zipButton: document.querySelector('#zipBtn')?.textContent.trim(),
+    folderButton: document.querySelector('#folderBtn')?.textContent.trim(),
+    zipInput: document.querySelector('#zipInput')?.getAttribute('accept'),
     externalScripts: [...document.querySelectorAll('script[src], link[href]')].length,
     overflow: document.documentElement.scrollWidth - window.innerWidth,
   }))()`);
@@ -49,15 +55,18 @@ try {
   check(boot.generateDisabled === true, '未选择记录前不能生成');
   check(boot.selectionHidden === true, '初始状态不显示未完成的文件选择卡');
   check(boot.resultsHidden === true, '初始状态不显示结果区');
+  check(boot.zipButton === '选择 ZIP 文件' && boot.folderButton === '选择文件夹', '提供 ZIP 与文件夹两种入口');
+  check(String(boot.zipInput).includes('.zip'), 'ZIP 文件选择器接受 .zip');
   check(boot.externalScripts === 0, '无外部脚本或样式依赖');
   check(boot.overflow <= 0, '桌面初始页面无横向溢出');
   await sleep(700);
-  await browser.screenshot(path.join(SHOTS, 'tool-initial.png'));
-  await browser.screenshot(path.join(SHOTS, 'tool-initial-full.png'), true);
+  await browser.screenshot(path.join(SHOTS, `tool-initial-${SOURCE}.png`));
+  await browser.screenshot(path.join(SHOTS, `tool-initial-${SOURCE}-full.png`), true);
 
   const doc = await browser.send('DOM.getDocument', { depth: 1 });
-  const input = await browser.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '#folderInput' });
-  await browser.send('DOM.setFileInputFiles', { nodeId: input.nodeId, files: [EXPORT_ROOT] });
+  const inputSelector = SOURCE === 'zip' ? '#zipInput' : '#folderInput';
+  const input = await browser.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: inputSelector });
+  await browser.send('DOM.setFileInputFiles', { nodeId: input.nodeId, files: [SOURCE === 'zip' ? ZIP_PATH : EXPORT_ROOT] });
   await waitFor(browser, `!document.querySelector('#selectionCard').hidden && !document.querySelector('#yearSelect').disabled`, 60000, '年份扫描');
 
   const selected = await browser.evaluate(`(() => ({
@@ -66,16 +75,19 @@ try {
     years: [...document.querySelectorAll('#yearSelect option')].map((o) => ({ value: o.value, label: o.textContent, disabled: o.disabled })),
     chosen: document.querySelector('#yearSelect').value,
     yearNote: document.querySelector('#yearNote').textContent,
+    tag: document.querySelector('#selectionTag').textContent,
     generateDisabled: document.querySelector('#generateBtn').disabled,
   }))()`);
   console.log('SELECTED', selected);
-  check(selected.name === 'deepseek_data-2027-01-01', '识别到正确的导出目录');
+  check(selected.name === (SOURCE === 'zip' ? 'deepseek_data-2027-01-01.zip' : 'deepseek_data-2027-01-01'), '识别到正确的导出目录');
   check(selected.meta.includes('4,314') && selected.meta.includes('导出格式 v3'), '展示会话数量与导出格式');
+  check(selected.tag === (SOURCE === 'zip' ? '已读取 ZIP' : '已读取'), '显示正确的读取来源');
+  check(SOURCE !== 'zip' || selected.meta.includes('(解压后)') || selected.meta.includes('（解压后）'), 'ZIP 模式说明体积为解压后大小');
   check(selected.years.length === 3 && selected.years[0].value === '2027', '可用年份按倒序排列');
   check(selected.chosen === '2026', '默认推荐上一年 2026');
   check(selected.generateDisabled === false, '扫描完成后可以生成');
   await sleep(500);
-  await browser.screenshot(path.join(SHOTS, 'tool-selected.png'));
+  await browser.screenshot(path.join(SHOTS, `tool-selected-${SOURCE}.png`));
 
   try { await browser.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DOWNLOADS, eventsEnabled: true }); }
   catch { await browser.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: DOWNLOADS }); }
@@ -124,8 +136,8 @@ try {
 
   await browser.scrollTo('#results', 40);
   await sleep(900);
-  await browser.screenshot(path.join(SHOTS, 'tool-results.png'));
-  await browser.screenshot(path.join(SHOTS, 'tool-results-full.png'), true);
+  await browser.screenshot(path.join(SHOTS, `tool-results-${SOURCE}.png`));
+  await browser.screenshot(path.join(SHOTS, `tool-results-${SOURCE}-full.png`), true);
 
   // Download both reports using the same buttons the user sees.
   await browser.evaluate(`document.querySelectorAll('.result-actions a.primary')[0].click(); true`);
@@ -181,10 +193,10 @@ try {
   check(mobile.resultsVisible, '移动端结果区仍在');
   await browser.evaluate(`document.querySelector('#results').scrollIntoView({ behavior: 'instant', block: 'start' }); true`);
   await sleep(500);
-  await browser.screenshot(path.join(SHOTS, 'tool-mobile-results.png'));
+  await browser.screenshot(path.join(SHOTS, `tool-mobile-results-${SOURCE}.png`));
   await browser.evaluate(`window.scrollTo({ top: 0, behavior: 'instant' }); true`);
   await sleep(300);
-  await browser.screenshot(path.join(SHOTS, 'tool-mobile-top.png'));
+  await browser.screenshot(path.join(SHOTS, `tool-mobile-top-${SOURCE}.png`));
 
   const httpRequests = browser.requests.filter((url) => /^https?:/i.test(url));
   check(httpRequests.length === 0, `页面没有发出 HTTP(S) 请求${httpRequests.length ? `：${httpRequests.join(', ')}` : ''}`);
