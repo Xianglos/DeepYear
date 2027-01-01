@@ -6,7 +6,6 @@
 
 - [岁语 / DeepYear 工具 HTML](./release/DeepSeek年度报告制作工具.html)：主交付物。用电脑端 Edge / Chrome 打开。
 - [使用说明.md](./release/使用说明.md)：给使用者的完整操作说明。
-- [岁语 / DeepYear 分享包（ZIP）](./release/DeepSeek年度报告制作工具-分享包.zip)：工具 + 使用说明，适合直接发给别人。
 - 界面预览：[工具界面](./release/预览-工具界面.png) · [生成结果](./release/预览-生成结果.png) · [移动端](./release/预览-移动端.png)
 
 > 当前发布文件仍沿用 `DeepSeek年度报告制作工具.html`、`DeepSeek年度报告制作工具-分享包.zip` 等旧文件名；文档中的名称已统一为“岁语 / DeepYear”。
