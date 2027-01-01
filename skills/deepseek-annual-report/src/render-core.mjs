@@ -352,7 +352,7 @@ function renderMethods(stats) {
   return `<details class="method-details">
     <summary>${icon('info')}<span>口径、数据范围与隐私</span></summary>
     <div class="method-grid">
-      <div><h4>数据范围</h4><p>读取解压后的导出目录中的 chat_sessions/*.json（format v${esc(dq.exportFormat ?? '?')}），共 ${fmtInt(dq.files)} 个会话文件、${fmtInt(dq.totalMessagesInExport)} 条消息；不读取图片与附件，也不修改导出。报告只纳入 ${stats.meta.year} 年的用户消息和助手回应，时区为${esc(stats.identity.tzLabel)}。跨年会话按消息时间分别归属。</p></div>
+      <div><h4>数据范围与年份口径</h4><p>读取解压后的导出目录中的 chat_sessions/*.json（format v${esc(dq.exportFormat ?? '?')}），共 ${fmtInt(dq.files)} 个会话文件、${fmtInt(dq.totalMessagesInExport)} 条消息；不读取图片与附件，也不修改导出。提问与回应按每条消息的北京时间归入年份；同一条会话延续到其他年份时，属于各年份的消息分别计入对应年度报告，不会重复计算。</p></div>
       <div><h4>提问、轮次与字数</h4><p>“提问”指 USER 消息，${fmtInt(stats.identity.questions)} 次；“回答”指包含 RESPONSE 文本的 ASSISTANT 消息，${fmtInt(stats.identity.answers)} 次。字数按原始字符长度（含标点与代码，去掉首尾空白），不含 THINK、工具调用与附件。联合字数 = 你的提问（${fmtInt(stats.identity.userChars)} 字符）+ 我回应你（${fmtInt(stats.identity.assistantChars)} 字符）。</p></div>
       <div><h4>追问与提问姿态</h4><p>追问率 = 同一会话中此前已有用户提问的消息数 ÷ 全年提问数。提问姿态由规则判定：开放探索型（为什么/如何/解释/推荐/对比等）、封闭确认型（是否/能否/哪个/多少/吗等）、任务指令型（其余请求与陈述）。三者之和为全部提问数。</p></div>
       <div><h4>话题星系</h4><p>先对会话标题做关键词评分，标题无信号时回退到开场消息，并辅以少量精确规则；每个会话只归入一个主话题。跨领域（如车险与编程）通过标题同时命中多个领域来估算。它不是人工逐条标注，更像一张透明的“关键词画像”。</p></div>
@@ -499,6 +499,11 @@ export function renderDocument(stats, options = {}) {
   const migrationLine = `${rising.length ? `下半年你更多地谈起${rising.map((x) => `「${esc(x.name)}」`).join('、')}` : '话题占比变化不大'}${falling.length ? `，少了些${falling.map((x) => `「${esc(x.name)}」`).join('、')}` : ''}。`;
   const weatherClasses = { '晴': 'sun', '多云': 'cloud', '多云转晴': 'cloud', '阴': 'cloud', '阵雨': 'rain', '雷阵雨': 'rain' };
   const weatherGlyph = (label) => weatherClasses[label] === 'sun' ? icon('sun') : weatherClasses[label] === 'rain' ? icon('rain') : icon('cloud');
+  const privacySectionLabels = [
+    ['identity', '年度身份卡'], ['timemap', '时间地图'], ['topics', '话题星系'], ['style', '提问风格'],
+    ['keywords', '关键词云'], ['emotion', '情绪天气'], ['highlights', '高光对话'], ['records', '年度之最'],
+    ['growth', '成长曲线'], ['persona', 'AI 眼中的你'],
+  ];
 
   const body = `
 <a class="skip-link" href="#identity">跳到正文</a>
@@ -715,7 +720,7 @@ export function renderDocument(stats, options = {}) {
       <div class="privacy-banner"><div class="privacy-banner-icon">${icon('shield')}</div><div><strong>这是一份离线文件。</strong><p>报告生成后不连接网络，不需要登录；所有数字来自你的本地导出。把 HTML 发给别人，对方也能看到文件内包含的内容，所以对外分享请优先使用脱敏分享卡，或用 <code>--no-excerpts</code> 重新生成不含原文的版本。</p></div></div>
       <section class="setting-block"><h4>显示偏好</h4><label class="switch-row"><span><strong>显示原文摘录</strong><small>${includeExcerpts ? '默认仅遮罩显示；开启后才可阅读高光卡片里的原文摘录。' : '此版本在生成时已不包含原文摘录。'}</small></span><input type="checkbox" data-setting-excerpts ${includeExcerpts ? '' : 'disabled'}><i class="switch" aria-hidden="true"></i></label><p class="tiny-note">${includeExcerpts ? '注意：遮罩只是视觉隐藏，短摘录仍在 HTML 源码里；若要给他人发送，请用脱敏分享卡或重新生成 --no-excerpts 版本。' : '很好，这个文件里没有对话原文。'}</p></section>
       <section class="setting-block"><h4>分享卡署名</h4><label class="field-label" for="aliasInput">显示在分享卡底部的匿名署名</label><input id="aliasInput" class="text-input" maxlength="24" autocomplete="off" value="${esc(stats.share.aliasDefault)}"><p class="tiny-note">不要填真实姓名。分享卡不会包含会话标题、原文、精确日期、账号或任何身份字段。</p></section>
-      <section class="setting-block"><h4>可关闭统计</h4><p class="tiny-note">取消勾选后，对应章节会从本页隐藏，对应分享卡也会停用。本设置只保存在本机浏览器。</p><div class="section-toggles">${[['identity','年度身份卡'],['timemap','时间地图'],['topics','话题星系'],['style','提问风格'],['keywords','关键词云'],['emotion','情绪天气'],['highlights','高光对话'],['records','年度之最'],['growth','成长曲线'],['persona','AI 眼中的你']].map(([id, label]) => `<label class="check-row"><input type="checkbox" data-section-toggle="${id}" checked><span>${label}</span></label>`).join('')}</div></section>
+      <section class="setting-block"><h4>可关闭统计</h4><p class="tiny-note">取消勾选后，对应章节会从本页隐藏，对应分享卡也会停用。本设置只保存在本机浏览器。</p><div class="section-toggles">${privacySectionLabels.map(([id, label]) => `<label class="check-row"><input type="checkbox" data-section-toggle="${id}" checked><span>${label}</span></label>`).join('')}</div></section>
       <section class="setting-block"><h4>编辑、跳过与删除</h4><p>“年度之最”的编辑与跳过保存在本机浏览器；点击下方按钮会清除它们，并恢复所有章节显示与默认遮罩。</p><p>要从统计里删除整条会话，需要在本地重新生成报告：在命令后追加 <code>--exclude &lt;会话ID&gt;</code> 或 <code>--exclude-file 文件名.txt</code>（每行一个 ID）。本 HTML 不会修改或删除你的原始导出文件。</p><button type="button" class="btn btn-outline small" id="resetLocal">${icon('reset')}<span>重置本报告的本地设置</span></button></section>
     </div>
   </div>
@@ -750,7 +755,7 @@ export function renderDocument(stats, options = {}) {
     meta: { year: stats.meta.year, reportId: stats.meta.reportId, generatedAt: stats.meta.generatedAt },
     share: stats.share,
     hasExcerpts: includeExcerpts,
-    sectionLabels: [['identity', '年度身份卡'], ['timemap', '时间地图'], ['topics', '话题星系'], ['style', '提问风格'], ['keywords', '关键词云'], ['emotion', '情绪天气'], ['highlights', '高光对话'], ['records', '年度之最'], ['growth', '成长曲线'], ['persona', 'AI 眼中的你'], ['next', '明年见']],
+    sectionLabels: [...privacySectionLabels, ['next', '明年见']],
     shareSections: { keywords: 'keywords', highlight: 'highlights', timemap: 'timemap', persona: 'persona' },
   };
   const dataJson = JSON.stringify(embed).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');

@@ -4,8 +4,13 @@
 
 const TZ_OFFSET_HOURS = 8;
 
-function localYear(timestamp) {
-  return new Date(timestamp + TZ_OFFSET_HOURS * 3600000).getUTCFullYear();
+function localYearAndDay(timestamp) {
+  const date = new Date(timestamp + TZ_OFFSET_HOURS * 3600000);
+  const year = date.getUTCFullYear();
+  return {
+    year,
+    dayKey: year * 10000 + (date.getUTCMonth() + 1) * 100 + date.getUTCDate(),
+  };
 }
 
 function errorMessage(error) {
@@ -13,19 +18,41 @@ function errorMessage(error) {
   return String(error.message || error);
 }
 
-function addMessageYears(raw, years) {
+function addSessionToYear(raw, years) {
   const messages = Array.isArray(raw.messages) ? raw.messages : [];
+  const sessionYears = new Set();
+  let firstTimestamp = Infinity;
+  let lastTimestamp = -Infinity;
   for (const item of messages) {
     const timestamp = Date.parse(item.inserted_at || '');
     if (!Number.isFinite(timestamp)) continue;
-    const year = localYear(timestamp);
+    if (timestamp < firstTimestamp) firstTimestamp = timestamp;
+    if (timestamp > lastTimestamp) lastTimestamp = timestamp;
+    const { year, dayKey } = localYearAndDay(timestamp);
     let entry = years.get(year);
     if (!entry) {
-      entry = { year, messages: 0, questions: 0 };
+      entry = {
+        year,
+        messages: 0,
+        questions: 0,
+        answers: 0,
+        sessions: 0,
+        activeDays: new Set(),
+        firstTimestamp: timestamp,
+        lastTimestamp: timestamp,
+      };
       years.set(year, entry);
     }
     entry.messages += 1;
     if (item.role === 'USER') entry.questions += 1;
+    else if (item.role === 'ASSISTANT') entry.answers += 1;
+    entry.activeDays.add(dayKey);
+    if (timestamp < entry.firstTimestamp) entry.firstTimestamp = timestamp;
+    if (timestamp > entry.lastTimestamp) entry.lastTimestamp = timestamp;
+    if (!sessionYears.has(year)) {
+      entry.sessions += 1;
+      sessionYears.add(year);
+    }
   }
 }
 
@@ -35,7 +62,7 @@ async function scanYears(message) {
   const files = Array.isArray(message.files) ? message.files : [];
   for (let i = 0; i < files.length; i++) {
     try {
-      addMessageYears(JSON.parse(await files[i].text()), years);
+      addSessionToYear(JSON.parse(await files[i].text()), years);
     } catch {
       errors += 1;
     }
@@ -78,7 +105,7 @@ async function scanZip(message) {
   let firstError = '';
   for (let i = 0; i < root.entries.length; i++) {
     try {
-      addMessageYears(JSON.parse(await zipReadEntryText(file, root.entries[i])), years);
+      addSessionToYear(JSON.parse(await zipReadEntryText(file, root.entries[i])), years);
     } catch (error) {
       errors += 1;
       if (!firstError) firstError = errorMessage(error);
@@ -103,11 +130,23 @@ async function scanZip(message) {
 }
 
 function postScanDone(message, data) {
+  const years = [...data.years.values()]
+    .map(({ activeDays, ...entry }) => ({ ...entry, activeDays: activeDays.size }))
+    .sort((a, b) => b.year - a.year);
+  const summary = years.reduce((total, item) => {
+    total.sessions += item.sessions;
+    total.messages += item.messages;
+    total.questions += item.questions;
+    total.answers += item.answers;
+    total.activeDays += item.activeDays;
+    return total;
+  }, { years: years.length, sessions: 0, messages: 0, questions: 0, answers: 0, activeDays: 0 });
   self.postMessage({
     type: 'scanDone',
     jobId: message.jobId,
     ...data,
-    years: [...data.years.values()].sort((a, b) => b.year - a.year),
+    years,
+    summary,
   });
 }
 

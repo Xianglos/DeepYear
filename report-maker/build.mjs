@@ -101,7 +101,7 @@ function main() {
     .replace('{{TOOL_JS}}', () => js.replace(/<\/script/gi, '<\\/script'));
   if (html.includes('{{')) throw new Error('构建结果里仍有未替换的占位符');
   fs.mkdirSync(OUT, { recursive: true });
-  const target = path.join(OUT, 'DeepSeek年度报告制作工具.html');
+  const target = path.join(OUT, 'DeepYear.html');
   fs.writeFileSync(target, html, 'utf8');
   const usageSource = path.join(HERE, 'USAGE.md');
   if (fs.existsSync(usageSource)) fs.copyFileSync(usageSource, path.join(OUT, '使用说明.md'));

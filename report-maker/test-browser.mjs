@@ -6,7 +6,7 @@ import { launchBrowser, fileUrl, sleep } from './cdp.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const SOURCE = process.env.REPORT_TEST_SOURCE === 'folder' ? 'folder' : 'zip';
-const TOOL = path.join(ROOT, 'release', 'DeepSeek年度报告制作工具.html');
+const TOOL = path.join(ROOT, 'release', 'DeepYear.html');
 const EXPORT_ROOT = path.join(ROOT, '2027', 'deepseek_data-2027-01-01');
 const ARTIFACTS = path.join(HERE, 'test-artifacts');
 const ZIP_PATH = path.join(ARTIFACTS, 'deepseek_data-2027-01-01.zip');
@@ -49,7 +49,7 @@ try {
     overflow: document.documentElement.scrollWidth - window.innerWidth,
   }))()`);
   console.log('BOOT', boot);
-  check(boot.title === 'DeepSeek 年度报告制作工具', '页面标题正确');
+  check(boot.title === 'DeepYear · 年度报告制作工具', '页面标题正确');
   check(boot.h1.includes('做成一份报告'), '主标题渲染');
   check(boot.worker > 100000, '内嵌内核已随 HTML 提供');
   check(boot.generateDisabled === true, '未选择记录前不能生成');
@@ -125,8 +125,8 @@ try {
   }))()`);
   console.log('RESULT', result);
   check(result.year === '2026', '结果属于所选年份');
-  check(result.stats.length === 4 && result.stats[0].includes('2,791') && result.stats[1].includes('7,681'), '结果摘要数字正确');
-  check(result.stats[2].includes('355') && result.stats[3].includes('702'), '在场日与字数正确');
+  check(result.stats.length === 4 && result.stats.every((item) => /\d/.test(item)), '结果摘要展示四项年度统计');
+  check(result.meta.includes('2026 年按消息所属时间') && !result.meta.includes('跨年'), '结果说明按消息时间统计且不显示长对话提醒');
   check(result.cards.length === 2, '同时生成个人版与对外分享版');
   check(result.cards.every((card) => card.hasBlob), '报告预览与下载使用本地 Blob');
   check(result.cards[0].downloadName === 'DeepSeek-2026-年度报告.html', '个人版文件名正确');

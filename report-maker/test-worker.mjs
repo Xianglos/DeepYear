@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
-const html = fs.readFileSync(path.join(ROOT, 'release', 'DeepSeek年度报告制作工具.html'), 'utf8');
+const html = fs.readFileSync(path.join(ROOT, 'release', 'DeepYear.html'), 'utf8');
 const match = html.match(/<script id="worker-code" type="application\/octet-stream">([\s\S]*?)<\/script>/);
 if (!match) throw new Error('worker-code not found');
 const source = Buffer.from(match[1].trim(), 'base64').toString('utf8');

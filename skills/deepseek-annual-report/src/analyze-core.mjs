@@ -285,23 +285,31 @@ export function analyzeRecords(options) {
     const messages = Array.isArray(raw.messages) ? raw.messages : [];
     if (!messages.length) { emptySessions++; continue; }
     totalMessagesInExport += messages.length;
-    const userMsgs = [];
-    let order = 0, firstAnswer = '', answerCount = 0;
+    const validMessages = [];
+    let sessionFirstTs = Infinity, sessionLastTs = -Infinity;
+    for (const m of messages) {
+      const ts = Date.parse(m.inserted_at || '');
+      if (!Number.isFinite(ts)) continue;
+      validMessages.push({ m, ts });
+      if (ts < sessionFirstTs) sessionFirstTs = ts;
+      if (ts > sessionLastTs) sessionLastTs = ts;
+      const yearKey = localParts(ts, tz).y;
+      allYears.set(yearKey, (allYears.get(yearKey) || 0) + 1);
+      if (m.role === 'USER' && ts < firstEver) firstEver = ts;
+    }
+    if (!validMessages.length) continue;
+    let order = 0, firstAnswer = '';
     const session = {
       id, title: (raw.title || '').trim() || '未命名对话', messages,
       userMsgs: [], answers: 0, assistantChars: 0, codeBlocks: 0, tableResponses: 0,
       firstAnswer: '', firstQuestion: '', allUserOrders: 0,
     };
-    for (const m of messages) {
-      const ts = Date.parse(m.inserted_at || '');
-      if (!Number.isFinite(ts)) continue;
+    for (const { m, ts } of validMessages) {
       const yearKey = localParts(ts, tz).y;
-      allYears.set(yearKey, (allYears.get(yearKey) || 0) + 1);
       if (m.role === 'USER') {
         const text = (Array.isArray(m.fragments) ? m.fragments : [])
           .filter((x) => x.type === 'REQUEST' && typeof x.content === 'string')
           .map((x) => x.content).join('\n').trim();
-        if (ts < firstEver) firstEver = ts;
         const myOrder = order++;
         session.allUserOrders++;
         if (yearKey !== year) continue;
@@ -318,9 +326,8 @@ export function analyzeRecords(options) {
         if (yearKey !== year) continue;
         if (!parts.length) { answersWithoutText++; continue; }
         const answer = parts.map((x) => x.content).join('\n').trim();
-        session.answers++;
-        answerCount++;
         const chars = answer.length;
+        session.answers++;
         session.assistantChars += chars;
         const blocks = (answer.match(/```[\s\S]*?```/g) || []).length;
         session.codeBlocks += blocks;
@@ -841,7 +848,7 @@ export function analyzeRecords(options) {
     duplicateSessionIds: duplicateIds, emptySessions, totalMessagesInExport, months: 12,
     answersWithoutText, exportYearMessageCounts: Object.fromEntries([...allYears].sort((a, b) => a[0] - b[0])),
     cloudStopExcluded: cloud.length, extractWords: 'Intl.Segmenter zh-CN + curated stop words',
-    scope: '只读取 chat_sessions/*.json；不读取附件与图片；不修改导出文件。',
+    scope: '只读取 chat_sessions/*.json；不读取附件与图片；不修改导出文件。年度统计按每条消息的北京时间归入年份。',
   };
 
   const reportId = shortHash(`${year}-${root}-${sessionCount}-${questionCount}`);

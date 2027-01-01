@@ -5,7 +5,7 @@ import { launchBrowser, fileUrl, sleep } from './cdp.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
-const TOOL = path.join(ROOT, 'release', 'DeepSeek年度报告制作工具.html');
+const TOOL = path.join(ROOT, 'release', 'DeepYear.html');
 const ARTIFACTS = path.join(HERE, 'test-artifacts');
 const FIXTURES = path.join(ARTIFACTS, 'test-fixtures');
 const SAMPLE_PARENT = path.join(FIXTURES, 'sample-parent');

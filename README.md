@@ -4,33 +4,35 @@
 
 ## 直接使用
 
-- [岁语 / DeepYear 工具 HTML](./release/DeepSeek年度报告制作工具.html)：主交付物。用电脑端 Edge / Chrome 打开。
+- [岁语 / DeepYear 工具 HTML](./release/DeepYear.html)：主交付物。用电脑端 Edge / Chrome 打开。
 - [使用说明.md](./release/使用说明.md)：给使用者的完整操作说明。
-- [岁语 / DeepYear 分享包（ZIP）](./release/DeepSeek年度报告制作工具-分享包.zip)：工具 + 使用说明，适合直接发给别人。
+- [岁语 / DeepYear 分享包（ZIP）](./release/DeepYear-1.0.0.zip)：工具 + 使用说明，适合直接发给别人。
 - 界面预览：[工具界面](./release/预览-工具界面.png) · [生成结果](./release/预览-生成结果.png) · [移动端](./release/预览-移动端.png)
 
-> 当前发布文件仍沿用 `DeepSeek年度报告制作工具.html`、`DeepSeek年度报告制作工具-分享包.zip` 等旧文件名；文档中的名称已统一为“岁语 / DeepYear”。
+> 发布 HTML 已统一命名为 `DeepYear.html`，分享包使用 `DeepYear-1.0.0.zip`。
 
 对方只需要：
 
 1. 直接选中从 DeepSeek 导出的 AI 使用记录 ZIP，无需解压；
 2. 用浏览器打开工具，点击「选择 ZIP 文件」；也保留「选择文件夹」入口，供已解压的记录使用；
-3. 选年份，点击生成，再下载「完整个人版」或「对外分享版」。
+3. 先查看自动完成的初步分析：工具按消息时间归年，列出各年的会话、消息、提问与活跃天数；跨年对话不会拆丢，属于各年份的聊天分别进入对应年度报告；
+4. 在年份下拉框中确认要生成的年份（默认当前年份的上一年），再点击生成；
+5. 下载「完整个人版」或「对外分享版」。
 
-岁语 / DeepYear 本身是一份约 460 KB 的自包含 HTML，不包含任何样例记录，也不会发起网络请求。ZIP 目录解析与按需解压都在浏览器内完成，只读取会话 JSON 与 manifest，不碰图片附件，不写临时文件。分析在 Web Worker 中完成，界面会显示已处理的会话数。
+岁语 / DeepYear 本身是一份约 500 KB 的自包含 HTML，不包含任何样例记录，也不会发起网络请求。ZIP 目录解析与按需解压都在浏览器内完成，只读取会话 JSON 与 manifest，不碰图片附件，不写临时文件。分析在 Web Worker 中完成，界面会显示已处理的会话数。
 
 ## 交付前已验证
 
-使用 2026 年样例导出（4,314 个会话文件、126.0 MB）在真实 Edge 中验收：
+此前使用 2026 年样例导出（4,314 个会话文件、126.0 MB）在真实 Edge 中验收过 ZIP 扫描、双版本生成、离线约束与移动端布局。样例不在当前工作区，原样例的完整回归需要在放回样例后重跑；本次使用合成跨年 ZIP 在真实 Edge 中已验证：
 
-- 直接选择完整导出 ZIP（4,683 个文件、261.7 MB 解压规模、含图片附件）即可扫描与生成，无需解压或 Node.js；
-- 识别年份 2025 / 2026 / 2027，默认推荐 2026；
-- 生成 2,791 场会话、7,681 次提问、355 个在场日、7,020,435 字，与原 CLI 报告一致；
-- 完整个人版与无原文分享版均成功生成、预览、下载；
-- 上一级目录自动定位、无导出目录错误提示、移动端无横向溢出；
-- 无 HTTP(S) 请求、无未捕获脚本异常、无 console error。
+- 选择 ZIP 后自动完成初步分析，按每条消息的北京时间归属年份，展示各年会话、消息、提问与活跃天数；
+- 年份下拉框默认当前年份的上一年，缺失该年记录时保留默认值、明确提示并禁止空生成；
+- 同一场跨年对话在创建年份和后续年份内的消息都按年份正常统计，不重复计算；工具界面和报告都不再单独提示、列出或设置跨年章节；
+- 只含跨年对话后续消息的年份也能正常生成报告；完整个人版保留摘录，对外分享版不写入摘录；
+- 初步分析切换 ZIP 后不残留旧结果；
+- 桌面与移动端均无横向溢出，无 HTTP(S) 请求、无未捕获脚本异常、无 console error。
 
-样例上完整分析约需几十秒到一分多钟（依电脑和浏览器性能而定）。内嵌内核在 Node 模拟环境中也执行过完整扫描和双版本生成，两份 HTML 的字节数与原有报告一致。
+真实样例上的完整分析约需几十秒到一分多钟（依电脑和浏览器性能而定）。内嵌内核在 Node 模拟环境中也执行过完整扫描和双版本生成。
 
 ## 源码与构建
 
@@ -68,6 +70,9 @@ node .\report-maker\test-worker.mjs
 # 真实 Edge 全流程（默认测试 ZIP 输入；设置 REPORT_TEST_SOURCE=folder 可测试文件夹输入）
 node .\report-maker\test-browser.mjs
 
+# 跨年对话分年统计、默认年份和指定年份生成（使用合成 ZIP，无需真实样例）
+node .\report-maker\test-analysis.mjs
+
 # 上一级目录选择、错误提示与移动端初始界面
 node .\report-maker\test-selection.mjs
 ```
@@ -84,22 +89,22 @@ node .\report-maker\build.mjs
 
 这一步会生成或更新：
 
-- [DeepSeek年度报告制作工具.html](./release/DeepSeek年度报告制作工具.html)
+- [DeepYear.html](./release/DeepYear.html)
 - [使用说明.md](./release/使用说明.md)：由 [report-maker/USAGE.md](./report-maker/USAGE.md) 复制而来
 
 ### 2. 生成分享包 ZIP
 
 ```powershell
 Compress-Archive -LiteralPath `
-  .\release\DeepSeek年度报告制作工具.html, `
+  .\release\DeepYear.html, `
   .\release\使用说明.md `
-  -DestinationPath .\release\DeepSeek年度报告制作工具-分享包.zip -Force
+  -DestinationPath .\release\DeepYear-1.0.0.zip -Force
 ```
 
 `build.mjs` 不会自动生成 ZIP，需要单独执行这一步。ZIP 根目录应只有两份文件：
 
 ```text
-DeepSeek年度报告制作工具.html
+DeepYear.html
 使用说明.md
 ```
 
@@ -109,7 +114,7 @@ DeepSeek年度报告制作工具.html
 
 ```powershell
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path '.\release\DeepSeek年度报告制作工具-分享包.zip').Path)
+$zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path '.\release\DeepYear-1.0.0.zip').Path)
 $zip.Entries | Select-Object FullName, Length
 $zip.Dispose()
 ```
@@ -119,7 +124,7 @@ $zip.Dispose()
 - `node .\report-maker\build.mjs` 执行成功，没有未替换的占位符或语法错误。
 - ZIP 内只有工具 HTML 和 `使用说明.md` 两个文件。
 - 如果修改了 [report-maker/USAGE.md](./report-maker/USAGE.md)，应先重新构建，再重新打包 ZIP；不要只在 `release/使用说明.md` 中单独修改。
-- 当前文档和脚本仍使用 `DeepSeek年度报告制作工具.*` 作为实际文件名。如果要改文件名，需要同步修改 README、使用说明、构建脚本和测试中的相关引用。
+- 工具 HTML 实际文件名为 `DeepYear.html`，分享包实际文件名为 `DeepYear-1.0.0.zip`。如果要改文件名，需要同步修改 README、使用说明、构建脚本和测试中的相关引用。
 - 发布前不要包含原始导出、`output/` 生成的个人报告、`tools/` 验收截图或 `report-maker/test-artifacts/` 中的测试数据。
 
 原始导出样例和测试产物属于本地开发数据，不进入发布包，也不随工具分发。

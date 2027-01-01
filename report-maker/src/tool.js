@@ -15,6 +15,17 @@
     selectionName: $('#selectionName'),
     selectionMeta: $('#selectionMeta'),
     selectionTag: $('#selectionTag'),
+    analysisEmpty: $('#analysisEmpty'),
+    analysisProgress: $('#analysisProgress'),
+    analysisLabel: $('#analysisLabel'),
+    analysisElapsed: $('#analysisElapsed'),
+    analysisTrack: $('#analysisTrack'),
+    analysisBar: $('#analysisBar'),
+    analysisDetail: $('#analysisDetail'),
+    analysisResult: $('#analysisResult'),
+    analysisStats: $('#analysisStats'),
+    analysisBreakdown: $('#analysisBreakdown'),
+    analysisMeta: $('#analysisMeta'),
     yearSelect: $('#yearSelect'),
     yearHint: $('#yearHint'),
     yearNote: $('#yearNote'),
@@ -42,6 +53,7 @@
   const state = {
     selection: null,
     years: [],
+    analysis: null,
     worker: null,
     workerUrl: null,
     jobId: 0,
@@ -78,6 +90,29 @@
     clearTimeout(state.toastTimer);
     state.toastTimer = setTimeout(() => els.toast.classList.remove('is-visible'), 3000);
   }
+  function currentYear() {
+    return new Date().getFullYear();
+  }
+  function defaultReportYear() {
+    return currentYear() - 1;
+  }
+  function resetYearSelector(placeholder = '完成初步分析后选择年份', hint = `完成初步分析后可选，默认 ${defaultReportYear()} 年`) {
+    els.yearSelect.innerHTML = '';
+    const option = document.createElement('option');
+    option.textContent = placeholder;
+    els.yearSelect.appendChild(option);
+    els.yearSelect.disabled = true;
+    els.yearHint.textContent = hint;
+    updateYearNote();
+  }
+  function resetAnalysis() {
+    state.analysis = null;
+    els.analysisEmpty.hidden = false;
+    els.analysisResult.hidden = true;
+    els.analysisStats.innerHTML = '';
+    els.analysisBreakdown.innerHTML = '';
+    els.analysisMeta.textContent = '';
+  }
 
   // ---------- Worker lifecycle ----------
   function ensureWorker() {
@@ -109,9 +144,9 @@
     if (!message || message.jobId !== state.jobId) return;
     if (message.type === 'scanProgress') {
       const fromZip = message.source === 'zip';
-      setProgress({
-        label: `${fromZip ? '正在解压并识别年份' : '正在识别年份'} · ${formatNumber(message.done)} / ${formatNumber(message.total)}`,
-        detail: fromZip ? '只解压会话 JSON 与清单，不读取图片附件。' : '只读取消息时间戳，不读取图片附件。',
+      setAnalysisProgress({
+        label: `正在初步分析日志 · ${formatNumber(message.done)} / ${formatNumber(message.total)}`,
+        detail: fromZip ? '只解压会话 JSON 与清单，汇总每年的消息、提问与活跃天数，不读取图片附件。' : '只读取会话时间，汇总每年的消息、提问与活跃天数，不读取图片附件。',
         percent: message.total ? (message.done / message.total) * 100 : 0,
         indeterminate: false,
       });
@@ -150,22 +185,40 @@
   }
 
   // ---------- Busy / progress ----------
-  function setProgress({ label, detail, percent = null, indeterminate = false }) {
-    els.progressLabel.textContent = label;
-    els.progressDetail.textContent = detail;
-    els.progressTrack.classList.toggle('is-indeterminate', indeterminate);
-    els.progressTrack.removeAttribute('aria-valuenow');
+  function applyProgress(target, { label, detail, percent = null, indeterminate = false }) {
+    target.label.textContent = label;
+    target.detail.textContent = detail;
+    target.track.classList.toggle('is-indeterminate', indeterminate);
+    target.track.removeAttribute('aria-valuenow');
     if (indeterminate || percent === null) {
-      els.progressBar.style.width = '';
+      target.bar.style.width = '';
     } else {
       const safe = Math.max(0, Math.min(100, percent));
-      els.progressBar.style.width = `${safe}%`;
-      els.progressTrack.setAttribute('aria-valuenow', String(Math.round(safe)));
+      target.bar.style.width = `${safe}%`;
+      target.track.setAttribute('aria-valuenow', String(Math.round(safe)));
     }
+  }
+  function setProgress(options) {
+    applyProgress({
+      label: els.progressLabel,
+      detail: els.progressDetail,
+      track: els.progressTrack,
+      bar: els.progressBar,
+    }, options);
+  }
+  function setAnalysisProgress(options) {
+    applyProgress({
+      label: els.analysisLabel,
+      detail: els.analysisDetail,
+      track: els.analysisTrack,
+      bar: els.analysisBar,
+    }, options);
   }
   function tickTimer() {
     if (!state.startedAt) return;
-    els.progressElapsed.textContent = formatElapsed(Date.now() - state.startedAt);
+    const elapsed = formatElapsed(Date.now() - state.startedAt);
+    if (state.busyKind === 'scan') els.analysisElapsed.textContent = elapsed;
+    else if (state.busyKind === 'generate') els.progressElapsed.textContent = elapsed;
   }
   function setBusy(kind) {
     state.busyKind = kind;
@@ -180,15 +233,26 @@
     els.optSafe.disabled = busy;
     els.excludeIds.disabled = busy;
     clearInterval(state.timer);
+    els.analysisProgress.hidden = kind !== 'scan';
+    els.progressBox.hidden = kind !== 'generate';
     if (busy) {
       state.startedAt = Date.now();
-      els.progressBox.hidden = false;
-      els.progressElapsed.textContent = '0 秒';
-      setProgress({ label: kind === 'scan' ? '正在识别可用年份' : '正在准备分析', detail: '请不要关闭页面。', indeterminate: true });
+      if (kind === 'scan') {
+        els.analysisEmpty.hidden = true;
+        els.analysisResult.hidden = true;
+        els.analysisElapsed.textContent = '0 秒';
+        setAnalysisProgress({
+          label: '正在初步分析日志',
+          detail: '只读取会话 JSON，汇总每年的消息、提问与活跃天数。请不要关闭页面。',
+          indeterminate: true,
+        });
+      } else {
+        els.progressElapsed.textContent = '0 秒';
+        setProgress({ label: '正在准备分析', detail: '请不要关闭页面。', indeterminate: true });
+      }
       state.timer = setInterval(tickTimer, 1000);
     } else {
       state.startedAt = 0;
-      els.progressBox.hidden = true;
     }
     updateGenerateButton();
   }
@@ -207,11 +271,10 @@
     els.folderBtn.disabled = false;
     state.selection = null;
     state.years = [];
-    els.yearSelect.innerHTML = '<option>请先选择记录文件夹</option>';
-    els.yearSelect.disabled = true;
-    els.yearHint.textContent = '选择记录后自动识别';
+    state.analysis = null;
+    resetYearSelector();
+    resetAnalysis();
     els.selectionCard.hidden = true;
-    updateYearNote();
     updateGenerateButton();
   }
 
@@ -260,11 +323,9 @@
     els.zipInput.value = '';
     state.years = [];
     state.selection = null;
-    els.yearSelect.innerHTML = '<option>正在扫描…</option>';
-    els.yearSelect.disabled = true;
-    els.yearHint.textContent = '正在识别可用年份…';
+    resetAnalysis();
+    resetYearSelector('等待初步分析…', `初步分析完成后可选，默认 ${defaultReportYear()} 年`);
     els.selectionCard.hidden = true;
-    updateYearNote();
     updateGenerateButton();
 
     const allFiles = selectedFiles.map((file) => ({
@@ -299,6 +360,10 @@
       totalBytes: root.files.reduce((sum, entry) => sum + (Number(entry.file.size) || 0), 0),
     };
     state.selection = selection;
+    els.selectionName.textContent = root.label;
+    els.selectionMeta.textContent = `${formatNumber(root.files.length)} 个会话文件 · 等待初步分析`;
+    els.selectionTag.textContent = '已选择';
+    els.selectionCard.hidden = false;
     setBusy('scan');
     try {
       const worker = ensureWorker();
@@ -322,6 +387,7 @@
     els.folderInput.value = '';
     els.zipInput.value = '';
     state.years = [];
+    state.analysis = null;
     state.selection = {
       sourceType: 'zip',
       zipFile: file,
@@ -333,11 +399,12 @@
       fileCount: 0,
       totalBytes: 0,
     };
-    els.yearSelect.innerHTML = '<option>正在扫描 ZIP…</option>';
-    els.yearSelect.disabled = true;
-    els.yearHint.textContent = '正在读取 ZIP 目录…';
-    els.selectionCard.hidden = true;
-    updateYearNote();
+    resetAnalysis();
+    resetYearSelector('等待初步分析…', `初步分析完成后可选，默认 ${defaultReportYear()} 年`);
+    els.selectionName.textContent = file.name || '导出的 ZIP';
+    els.selectionMeta.textContent = '已选择 ZIP · 等待初步分析';
+    els.selectionTag.textContent = '已选择';
+    els.selectionCard.hidden = false;
     updateGenerateButton();
     setBusy('scan');
     try {
@@ -364,31 +431,48 @@
         totalBytes: Number(message.totalBytes) || 0,
       };
     }
-    const years = Array.isArray(message.years) ? message.years.filter((item) => item && Number.isFinite(Number(item.year)) && Number(item.messages) > 0) : [];
-    if (!years.length) {
+    const detectedYears = Array.isArray(message.years) ? message.years.filter((item) => item && Number.isFinite(Number(item.year)) && Number(item.messages) > 0) : [];
+    if (!detectedYears.length) {
       failFolder('这些会话文件里没有可读取的消息时间。请确认选择的是未修改的 DeepSeek 导出目录。');
       return;
     }
-    if (!years.some((item) => Number(item.questions) > 0)) {
+    if (!detectedYears.some((item) => Number(item.questions) > 0)) {
       failFolder('这些会话里没有用户提问，无法生成年度报告。请检查是否选对了导出目录。');
       return;
     }
+    const nowYear = currentYear();
+    const lastYear = defaultReportYear();
+    const yearMap = new Map(detectedYears.map((item) => [Number(item.year), { ...item, year: Number(item.year) }]));
+    // Keep the required default visible even when the archive has no records
+    // for that year. It stays disabled so a report cannot be generated from an
+    // empty default by accident.
+    if (!yearMap.has(lastYear)) {
+      yearMap.set(lastYear, {
+        year: lastYear,
+        messages: 0,
+        questions: 0,
+        answers: 0,
+        sessions: 0,
+        activeDays: 0,
+        missing: true,
+      });
+    }
+    const years = [...yearMap.values()].sort((a, b) => b.year - a.year);
     state.years = years;
-    const currentYear = new Date().getFullYear();
-    const lastYear = currentYear - 1;
-    const usable = years.filter((item) => Number(item.questions) > 0);
-    const preferred = usable.find((item) => item.year === lastYear) || usable[0] || years[0];
 
     els.yearSelect.innerHTML = '';
     for (const item of years) {
       const option = document.createElement('option');
       option.value = String(item.year);
-      const suffix = item.year === preferred.year ? ' · 推荐' : '';
-      option.textContent = `${item.year} 年 · ${formatNumber(item.messages)} 条消息${Number(item.questions) > 0 ? '' : '（无用户提问）'}${suffix}`;
+      const summary = item.missing
+        ? '暂无记录'
+        : `${formatNumber(item.messages)} 条消息 · ${formatNumber(item.questions)} 次提问`;
+      const suffix = item.year === lastYear ? ' · 默认' : '';
+      option.textContent = `${item.year} 年 · ${summary}${suffix}`;
       option.disabled = Number(item.questions) === 0;
       els.yearSelect.appendChild(option);
     }
-    els.yearSelect.value = String(preferred.year);
+    els.yearSelect.value = String(lastYear);
     els.yearSelect.disabled = false;
 
     const s = state.selection;
@@ -409,24 +493,72 @@
     els.zipInput.disabled = false;
     els.zipBtn.disabled = false;
     els.folderBtn.disabled = false;
-    els.yearHint.textContent = `找到 ${years.length} 个有记录的年份`;
+    els.yearHint.textContent = `默认 ${lastYear} 年（${nowYear} - 1）· ${detectedYears.length} 个有记录的年份`;
+    const summary = message.summary || {
+      years: detectedYears.length,
+      sessions: detectedYears.reduce((total, item) => total + (Number(item.sessions) || 0), 0),
+      messages: detectedYears.reduce((total, item) => total + (Number(item.messages) || 0), 0),
+      questions: detectedYears.reduce((total, item) => total + (Number(item.questions) || 0), 0),
+      activeDays: detectedYears.reduce((total, item) => total + (Number(item.activeDays) || 0), 0),
+    };
+    renderAnalysis(summary, detectedYears, fileCount, Number(message.errors) || 0);
     updateYearNote();
     updateGenerateButton();
     showGenerateError(null);
-    toast(`已识别 ${formatNumber(fileCount)} 个会话文件，可以选择年份了`);
+    toast(`初步分析完成，默认年份 ${lastYear} 年，可以确认后生成报告`);
+  }
+
+  function renderAnalysis(summary, detectedYears, fileCount, parseErrors) {
+    state.analysis = { summary, years: detectedYears };
+    els.analysisEmpty.hidden = true;
+    els.analysisResult.hidden = false;
+    els.analysisStats.innerHTML = [
+      [formatNumber(summary.years), '个有记录的年份'],
+      [formatNumber(summary.messages), '条消息'],
+      [formatNumber(summary.questions), '次用户提问'],
+      [formatNumber(summary.activeDays), '个活跃日'],
+    ].map(([value, label]) => `<div class="analysis-stat"><b>${escapeHtml(value)}</b><span>${escapeHtml(label)}</span></div>`).join('');
+
+    const maxMessages = Math.max(1, ...detectedYears.map((item) => Number(item.messages) || 0));
+    const rows = [...detectedYears].sort((a, b) => Number(b.year) - Number(a.year)).map((item) => {
+      const messages = Number(item.messages) || 0;
+      const sessions = Number(item.sessions) || 0;
+      const width = Math.max(messages > 0 ? 4 : 0, Math.round((messages / maxMessages) * 100));
+      return `<div class="analysis-year-row" data-year="${escapeHtml(item.year)}">
+        <span class="analysis-year-label">${escapeHtml(item.year)}</span>
+        <div class="analysis-year-main">
+          <div class="analysis-year-top"><b>${formatNumber(sessions)} 场会话 · ${formatNumber(messages)} 条消息</b><span>${formatNumber(item.questions)} 次提问 · ${formatNumber(item.activeDays)} 个活跃日</span></div>
+          <div class="analysis-year-bar" aria-hidden="true"><i style="width:${width}%"></i></div>
+        </div>
+      </div>`;
+    }).join('');
+    els.analysisBreakdown.innerHTML = `<div class="analysis-breakdown-head"><span>各年日志分布</span><small>按消息数显示</small></div>${rows}`;
+
+    const invalidText = parseErrors ? ` · ${formatNumber(parseErrors)} 个文件无法解析` : '';
+    els.analysisMeta.textContent = `已初步分析 ${formatNumber(fileCount)} 个会话文件${invalidText} · 按每条消息的北京时间归入年份；此步骤尚未生成报告`;
+    syncAnalysisSelection();
+  }
+
+  function syncAnalysisSelection() {
+    const selectedYear = els.yearSelect.value;
+    for (const row of els.analysisBreakdown.querySelectorAll('.analysis-year-row')) {
+      row.classList.toggle('is-selected', row.dataset.year === selectedYear);
+    }
   }
 
   function updateYearNote() {
     const year = Number(els.yearSelect.value);
+    syncAnalysisSelection();
     els.yearNote.classList.remove('is-warn');
     if (!state.selection || !state.years.length || !Number.isFinite(year)) {
-      els.yearNote.textContent = '年份按每条消息在本地的北京时间归属；跨年会话会自动拆分。';
+      els.yearNote.textContent = '年份按每条消息在本地的北京时间归属。';
       return;
     }
-    els.yearNote.textContent = `统计 ${year}-01-01 00:00 至 ${year}-12-31 23:59（北京时间）内的用户提问；跨年会话按每条消息的时间归属。`;
+    els.yearNote.textContent = `统计 ${year}-01-01 00:00 至 ${year}-12-31 23:59（北京时间）内的用户提问与 AI 回应。`;
     const item = state.years.find((x) => Number(x.year) === year);
-    if (item && Number(item.questions) === 0) {
-      els.yearNote.textContent = `${year} 年没有用户提问，无法单独生成报告。请选择其他年份。`;
+    if (!item || Number(item.questions) === 0) {
+      const missing = !item || item.missing;
+      els.yearNote.textContent = `${missing ? `日志中没有 ${year} 年的用户提问` : `${year} 年没有用户提问`}，无法生成该年报告。请从下拉框选择其他有记录的年份。`;
       els.yearNote.classList.add('is-warn');
     }
   }
@@ -583,7 +715,7 @@
     const skipped = [];
     if (Number(summary.parseErrors) > 0) skipped.push(`跳过 ${formatNumber(summary.parseErrors)} 个无法解析的文件`);
     if (Number(summary.excludedSessions) > 0) skipped.push(`排除 ${formatNumber(summary.excludedSessions)} 个指定会话`);
-    els.resultMeta.textContent = `${year} 年 1 月 1 日至 12 月 31 日 · 北京时间 · ${skipped.length ? skipped.join('；') : '全部可用会话已纳入'}`;
+    els.resultMeta.textContent = `${year} 年按消息所属时间（北京时间）统计${skipped.length ? ` · ${skipped.join('；')}` : ''}`;
     els.resultStats.innerHTML = [
       [formatNumber(summary.sessions), '场有提问的会话'],
       [formatNumber(summary.questions), '次提问'],
@@ -641,6 +773,7 @@
   });
 
   syncOptionCards();
+  els.yearHint.textContent = `完成初步分析后可选，默认 ${defaultReportYear()} 年`;
   updateYearNote();
   updateGenerateButton();
 })();
